@@ -1,0 +1,45 @@
+% 1. Load and preprocess image
+A = imread('D:\Academic\DIP\Day 01\Images\images.jpg');
+A = rgb2gray(A);                    % Convert RGB to grayscale
+A = im2double(A);                   % Convert to double [0,1]
+
+% 2. Forward FFT (degradation model)
+B = fft2(A);                        % 2D FFT of original
+B = fftshift(B);                    % Center zero frequency
+
+% 3. Create Gaussian PSF coordinates
+[x,y] = size(A);                    % Image dimensions
+[X,Y] = meshgrid(1:x, 1:y);         % Frequency coordinates
+
+% 4. Gaussian Point Spread Function (blur kernel)
+h = exp(-(X-x/2).^2/48).*exp(-(Y-y/2).^2/48);  % σ≈3.46 pixels
+
+
+% 5. Convert PSF to frequency domain (OTF/MTF)
+H = psf2otf(h, size(A));           % PSF → Optical Transfer Function ✓
+H = fftshift(H);                   % Center for consistency
+
+% 6. Create blurred image
+g = ifft2(B.*H);                   % Apply blur: g = A ⊗ h
+g = real(abs(g));                  % Spatial domain blurred image
+
+% 7. FFT of blurred image
+G = fft2(g);                       % G(u,v) = A(u,v)·H(u,v)
+G = fftshift(G);
+
+% 8. Inverse filtering (restoration)
+indices = find(abs(H)>1e-6);       % Avoid division by zero
+F = zeros(size(G));                % Initialize restored spectrum
+F(indices) = G(indices)./H(indices);  % F = G/H (ideal deconvolution)
+
+% 9. Inverse transform to spatial domain
+f = ifft2(F);                      % Back to space domain
+f = abs(real(f));                  % Restored image**
+
+% 10. Display results
+figure;
+subplot(1,4,1), imshow(g,[]); title('Blurred');
+subplot(1,4,2), imagesc(h); axis square; axis off; title('PSF');
+subplot(1,4,3), imagesc(abs(H)); axis square; axis off; title('MTF');
+subplot(1,4,4), imshow(f,[]); title('Restored');  % ← FIXED: imshow()
+colormap gray;                     % Apply to entire figure
